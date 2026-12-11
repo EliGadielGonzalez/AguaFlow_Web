@@ -19,6 +19,7 @@ import { TrackingCard } from '../components/TrackingCard'
 import { StatusBadge } from '../components/StatusBadge'
 import { TablaReparto } from '../components/TablaReparto'
 import { TangemPayButton } from '../components/TangemPayButton'
+import { TANGEM_DEMO } from '../tangem/config'
 import { useAppAuth } from '../context/authState'
 import { useOrder } from '../hooks/useOrder'
 import type { Order, Settlement } from '../types'
@@ -52,6 +53,9 @@ export function OrderDetailPage() {
   // Pago idempotente: se genera crypto.randomUUID() UNA sola vez por (pedido, versión)
   const idempotencyRef = useRef<{ keyFor: string; uuid: string } | null>(null)
   const [payingPhase, setPayingPhase] = useState<'idle' | 'requested' | 'confirmed'>('idle')
+  // Si la tx de Tangem ya se firmó pero el registro falló, se reintenta el
+  // registro con el MISMO tx_hash e idempotency_key: nunca se vuelve a firmar.
+  const [pendingTx, setPendingTx] = useState<string | null>(null)
 
   // Entrega / Reporte de problema
   const [showIssueForm, setShowIssueForm] = useState(false)
@@ -146,6 +150,11 @@ export function OrderDetailPage() {
   async function handlePayMyShare(txHash?: string) {
     if (!order?.offer || !myMember || payingPhase !== 'idle') return
     if (myMember.payment_status === 'confirmed') return
+    if (txHash !== undefined && !/^0x[0-9a-fA-F]{64}$/.test(txHash)) {
+      showToast('warn', 'Tangem no devolvió un tx_hash válido. No se registró ningún pago.')
+      return
+    }
+    if (txHash) setPendingTx(txHash)
 
     const scopeKey = `${order.id}:v${order.offer.version}:${myMember.id}`
     if (!idempotencyRef.current || idempotencyRef.current.keyFor !== scopeKey) {
@@ -166,10 +175,25 @@ export function OrderDetailPage() {
       })
       setOrder(updated)
       setPayingPhase('confirmed')
-      showToast('ok', txHash ? 'Aporte enviado con Tangem y registrado.' : 'Aporte confirmado (pago simulado idempotente).')
+      setPendingTx(null)
+      showToast(
+        'ok',
+        txHash
+          ? TANGEM_DEMO
+            ? 'Aporte registrado con tx_hash del sandbox Tangem (no se movieron fondos).'
+            : 'Aporte enviado con Tangem y registrado.'
+          : 'Aporte registrado como PAGO SIMULADO de demo (no se movió dinero).',
+      )
     } catch (err) {
       setPayingPhase('idle')
-      showToast('warn', err instanceof Error ? err.message : 'Error al procesar el pago.')
+      showToast(
+        'warn',
+        txHash
+          ? 'La transacción ya se firmó pero no se registró. Usa "Reintentar registro" (no se vuelve a cobrar).'
+          : err instanceof Error
+            ? err.message
+            : 'Error al procesar el pago.',
+      )
     }
   }
 
@@ -438,9 +462,22 @@ export function OrderDetailPage() {
                     : 'Aceptar mi parte'}
                 </button>
 
+                {pendingTx && effectivePayStatus !== 'confirmed' && (
+                  <button
+                    type="button"
+                    disabled={payingPhase !== 'idle'}
+                    onClick={() => void handlePayMyShare(pendingTx)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-pendiente bg-pendiente/10 px-4 py-2.5 text-xs font-bold text-pendiente disabled:opacity-50"
+                    title="Reenvía el mismo tx_hash con la misma llave idempotente; no se firma otra vez"
+                  >
+                    <CreditCard className="h-4 w-4" />
+                    Reintentar registro · {pendingTx.slice(0, 10)}…
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  disabled={!canPayNow || payingPhase !== 'idle'}
+                  disabled={!canPayNow || payingPhase !== 'idle' || !!pendingTx}
                   onClick={() => void handlePayMyShare()}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-turquesa-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-turquesa-700 active:bg-turquesa-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -449,10 +486,10 @@ export function OrderDetailPage() {
                     ? `Confirmado ($${myMember.amount_mxn.toLocaleString('es-MX')})`
                     : effectivePayStatus === 'requested'
                       ? 'Solicitado...'
-                      : `Pagar mi parte ($${myMember.amount_mxn.toLocaleString('es-MX')})`}
+                      : `Pago simulado de demo ($${myMember.amount_mxn.toLocaleString('es-MX')})`}
                 </button>
 
-                {canPayNow && payingPhase === 'idle' && (
+                {canPayNow && payingPhase === 'idle' && !pendingTx && (
                   <div className="w-full sm:w-64">
                     <TangemPayButton
                       to={order.offer.provider.wallet_address || null}

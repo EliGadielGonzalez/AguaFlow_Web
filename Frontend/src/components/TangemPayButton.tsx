@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { TANGEM_ENABLED } from '../tangem/config'
+import { TANGEM_DEMO, TANGEM_ENABLED } from '../tangem/config'
 import { payWithTangem } from '../tangem/pay'
 
 interface Props {
@@ -49,7 +49,11 @@ export function TangemPayButton({ to, amountMxn, disabled, onTxHash }: Props) {
         {label}
       </button>
       {error && <p className="mt-2 text-sm text-[#A3261B]">{error}</p>}
-      <p className="mt-2 text-xs text-ink-subtle">Red de prueba · el monto se convierte con un tipo de cambio de demo</p>
+      <p className="mt-2 text-xs text-ink-subtle">
+        {TANGEM_DEMO
+          ? 'Sandbox Tangem · no se mueven fondos · se genera un tx_hash de prueba'
+          : 'Red de prueba · el monto se convierte con un tipo de cambio de demo'}
+      </p>
     </div>
   )
 }

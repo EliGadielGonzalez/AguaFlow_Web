@@ -12,4 +12,12 @@ export const WEI_PER_MXN: bigint = (() => {
   }
 })()
 
-export const TANGEM_ENABLED: boolean = WALLETCONNECT_PROJECT_ID.length > 0
+// Tangem real: requiere un projectId de WalletConnect (cloud.reown.com).
+export const TANGEM_LIVE: boolean = WALLETCONNECT_PROJECT_ID.length > 0
+
+// Sandbox explícito para demos sin wallet física. No mueve fondos y nunca debe
+// activarse en producción. El backend sigue exigiendo un tx_hash con formato EVM.
+export const TANGEM_DEMO: boolean =
+  (import.meta.env.VITE_TANGEM_DEMO ?? '').toLowerCase() === 'true'
+
+export const TANGEM_ENABLED: boolean = TANGEM_LIVE || TANGEM_DEMO

@@ -1,5 +1,12 @@
 import type { Eip1193Provider } from 'ethers'
-import { EVM_CHAIN_ID, TANGEM_ENABLED, WALLETCONNECT_PROJECT_ID, WEI_PER_MXN } from './config'
+import {
+  EVM_CHAIN_ID,
+  TANGEM_DEMO,
+  TANGEM_ENABLED,
+  TANGEM_LIVE,
+  WALLETCONNECT_PROJECT_ID,
+  WEI_PER_MXN,
+} from './config'
 
 type AppKitInstance = import('@reown/appkit').AppKit
 type Network = import('@reown/appkit/networks').AppKitNetwork
@@ -80,6 +87,18 @@ export async function payWithTangem(
   onStage?: (s: TangemPayStage) => void,
 ): Promise<string> {
   if (!TANGEM_ENABLED) throw new Error('El pago con Tangem no está configurado (falta VITE_WALLETCONNECT_PROJECT_ID).')
+
+  // Sandbox de demo: misma interfaz y mismo contrato tx_hash, sin mover fondos.
+  // Solo se activa con VITE_TANGEM_DEMO=true y sin projectId real.
+  if (TANGEM_DEMO && !TANGEM_LIVE) {
+    onStage?.('connecting')
+    await new Promise((resolve) => setTimeout(resolve, 650))
+    onStage?.('signing')
+    await new Promise((resolve) => setTimeout(resolve, 950))
+    const bytes = crypto.getRandomValues(new Uint8Array(32))
+    return '0x' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  }
+
   try {
     onStage?.('connecting')
     const { appKit, network } = await getAppKit()
